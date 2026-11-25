@@ -2,7 +2,7 @@
 
 /** PDF du devis (page 1 : devis, page 2 : conditions générales de vente). */
 import { jsPDF } from "jspdf";
-import { CGV, CGV_PREAMBLE, COACH, DEFAULT_PLACE, eur, fmtDateFr, lineTotal, type Quote, type QuoteCondition } from "./quotes";
+import { CGV, CGV_PREAMBLE, COACH, eur, fmtDateFr, lineTotal, type Quote, type QuoteCondition } from "./quotes";
 
 type RGB = [number, number, number];
 const BLACK: RGB = [12, 12, 14];
@@ -146,72 +146,10 @@ function emptyBox(doc: jsPDF, x: number, y: number, size = 3.4) {
   doc.rect(x, y, size, size, "FD");
 }
 
-/** Date courte « 12/11/2026 » (heure de Paris). */
-function fmtShort(iso: string): string {
-  return new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", day: "2-digit", month: "2-digit", year: "numeric" }).format(new Date(iso));
-}
 
-/** Signature (image PNG) dans son cadre. */
-function signatureBox(doc: jsPDF, png: string, x: number, y: number, w: number, h: number) {
-  doc.setFillColor(255, 255, 255);
-  doc.setDrawColor(190, 205, 226);
-  doc.setLineWidth(0.25);
-  doc.rect(x, y, w, h, "FD");
-  try {
-    const p = doc.getImageProperties(png);
-    const ratio = p.width / p.height;
-    let ih = h - 1;
-    let iw = ih * ratio;
-    if (iw > w - 2) {
-      iw = w - 2;
-      ih = iw / ratio;
-    }
-    doc.addImage(png, "PNG", x + (w - iw) / 2, y + (h - ih) / 2, iw, ih);
-  } catch {
-    /* image illisible : cadre laissé vide */
-  }
-}
 
-/** Ligne « Le 12/11/2026 · Mention : Bon pour accord » une fois signé. */
-function filledLine(doc: jsPDF, x: number, y: number, date: string) {
-  doc.setFontSize(6.3);
-  doc.setTextColor(...GREY);
-  doc.text("Le", x, y + 3.4);
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(8);
-  doc.setTextColor(...TEXT);
-  doc.text(date, x + 4, y + 3.4);
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(6.3);
-  doc.setTextColor(...GREY);
-  doc.text("Mention", x + 31, y + 3.4);
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(8);
-  doc.setTextColor(...TEXT);
-  doc.text(t("Bon pour accord"), x + 41, y + 3.4);
-  doc.setFont("helvetica", "normal");
-}
 
-/** Texte imprimé à la place d'une ligne à remplir. */
-function printed(doc: jsPDF, x: number, y: number, text: string) {
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(8);
-  doc.setTextColor(...TEXT);
-  doc.text(t(text), x, y);
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(6.3);
-  doc.setTextColor(...GREY);
-}
 
-/** Case cochée (dessinée). */
-function tick(doc: jsPDF, x: number, y: number, size = 3.4) {
-  doc.setFillColor(26, 111, 230);
-  doc.rect(x, y, size, size, "F");
-  doc.setDrawColor(255, 255, 255);
-  doc.setLineWidth(0.5);
-  doc.line(x + 0.7, y + size * 0.55, x + size * 0.42, y + size - 0.7);
-  doc.line(x + size * 0.42, y + size - 0.7, x + size - 0.6, y + 0.7);
-}
 
 function dotted(doc: jsPDF, x1: number, x2: number, y: number) {
   doc.setDrawColor(...LINE);
@@ -287,9 +225,10 @@ export async function buildQuotePdf(
   doc.setFontSize(6.8);
   doc.setTextColor(255, 255, 255);
   doc.text("DÉSIGNATION", M + 5, y + 5.2);
-  doc.text("QTÉ", cols.qty, y + 5.2, { align: "center" });
-  doc.text("PRIX UNITAIRE", cols.unit, y + 5.2, { align: "right" });
-  doc.text("TOTAL", cols.total, y + 5.2, { align: "right" });
+  const monthly = !!quote.details?.monthly;
+  doc.text(monthly ? "SÉANCES / MOIS" : "QTÉ", cols.qty, y + 5.2, { align: "center" });
+  doc.text("PRIX / SÉANCE", cols.unit, y + 5.2, { align: "right" });
+  doc.text(monthly ? "TOTAL / MOIS" : "TOTAL", cols.total, y + 5.2, { align: "right" });
   y += 8;
   for (const item of quote.items) {
     const labelLines = doc.splitTextToSize(t(item.label), 100) as string[];
@@ -319,12 +258,13 @@ export async function buildQuotePdf(
 
   // Totaux
   y += 5;
-  room(26);
-  const tx = M + 112;
+  room(30);
+  const tx = M + 104;
+  const months = Math.max(1, Math.round(quote.details?.months ?? 1));
   doc.setFont("helvetica", "normal");
   doc.setFontSize(8);
   doc.setTextColor(80, 84, 92);
-  doc.text("Total HT", tx, y);
+  doc.text(monthly ? "Total HT par mois" : "Total HT", tx, y);
   doc.text(t(eur(total)), cols.total, y, { align: "right" });
   y += 5;
   doc.text("TVA", tx, y);
@@ -337,14 +277,25 @@ export async function buildQuotePdf(
   doc.setFont("helvetica", "bold");
   doc.setFontSize(9.5);
   doc.setTextColor(...TEXT);
-  doc.text("Total à payer", tx, y + 7.2);
+  doc.text(monthly ? "Total par mois" : "Total à payer", tx, y + 7.2);
   doc.setFontSize(14);
   doc.text(t(eur(total)), cols.total, y + 7.6, { align: "right" });
   doc.setFont("helvetica", "italic");
   doc.setFontSize(6.8);
   doc.setTextColor(...GREY);
   doc.text(t(COACH.vat), M, y + 7);
-  y += compact ? 13 : 17;
+  y += 11;
+  if (monthly && months > 1) {
+    y += 4.5;
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(8);
+    doc.setTextColor(80, 84, 92);
+    doc.text(t(`Engagement ${months} mois (${months} × ${eur(total)})`), tx, y);
+    doc.setFont("helvetica", "bold");
+    doc.setTextColor(...TEXT);
+    doc.text(t(eur(Math.round(total * months * 100) / 100)), cols.total, y, { align: "right" });
+    y += compact ? 4 : 6;
+  } else y += compact ? 7 : 9;
 
   // 2. Conditions
   room(30);
@@ -354,7 +305,7 @@ export async function buildQuotePdf(
   const extra: QuoteCondition[] = [
     ...(d.start_date ? [{ label: "Début de l'accompagnement", value: fmtDateFr(d.start_date) }] : []),
     ...(d.payment_methods?.length ? [{ label: "Moyens de paiement", value: d.payment_methods.join(", ") }] : []),
-    ...(d.deposit && d.deposit > 0 ? [{ label: "Acompte", value: `${eur(d.deposit)} à verser à la signature, déduit du total` }] : []),
+    ...(d.deposit && d.deposit > 0 ? [{ label: "Acompte", value: `${eur(d.deposit)} à verser à la signature, déduit ${d.monthly ? "du premier mois" : "du total"}` }] : []),
   ];
   const conds = quote.conditions.filter((c) => c.label.trim() || c.value.trim());
   const payIdx = conds.findIndex((c) => c.label === "Paiement");
@@ -382,74 +333,32 @@ export async function buildQuotePdf(
   doc.text("La prestation est soumise au contrat de Personal Training et à ses conditions générales de vente (annexe, page 2).", M, y + 1);
   y += compact ? 6.2 : 7.5;
 
-  // Bon pour accord : à remplir au stylo (ou signé en ligne)
-  room(30);
+  // Bon pour accord : simple zone à remplir au stylo
+  room(28);
   doc.setFont("helvetica", "bold");
   doc.setFontSize(10);
   doc.setTextColor(...TEXT);
   doc.text("Bon pour accord", M, y);
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(6.4);
-  doc.setTextColor(...BLUE);
-  doc.setTextColor(60, 64, 72);
-  doc.setFontSize(7.4);
-  doc.text(t(`Fait à ${d.place?.trim() || DEFAULT_PLACE}, en deux exemplaires.`), M + 31, y);
   y += 5;
   const sigW = (W - 2 * M - 16) / 2;
   const sigX2 = M + sigW + 16;
-  doc.setFontSize(6.3);
-  doc.setTextColor(...GREY);
-  doc.text("SIGNATURE DU CLIENT", M, y);
-  doc.text("SIGNATURE DU COACH", sigX2, y);
-  const fy = y + 14.5;
-  const clientDate = quote.client_signed_at ? fmtShort(quote.client_signed_at) : null;
-  const coachDate = quote.coach_signed_at ? fmtShort(quote.coach_signed_at) : null;
-  const signDate = d.sign_date ? fmtShort(`${d.sign_date}T12:00:00`) : null;
-  // Client : signée en ligne → image de la signature ; sinon champs à remplir
-  if (quote.client_signature && clientDate) {
-    signatureBox(doc, quote.client_signature, M, y + 1.5, sigW, 11);
-    filledLine(doc, M, fy, clientDate);
-    tick(doc, M, fy + 7.2);
-  } else {
-    blank(doc, M, y + 1.5, sigW, 11);
+  const fy = y + 13;
+  for (const [x0, who, name] of [
+    [M, "SIGNATURE DU CLIENT", clientName],
+    [sigX2, "SIGNATURE DU COACH", COACH.name],
+  ] as const) {
+    doc.setFont("helvetica", "normal");
     doc.setFontSize(6.3);
     doc.setTextColor(...GREY);
-    doc.text("Le", M, fy + 3.4);
-    if (signDate) printed(doc, M + 4, fy + 3.4, signDate);
-    else blank(doc, M + 4, fy, 24, 5);
-    doc.text("Mention", M + 31, fy + 3.4);
-    blank(doc, M + 41, fy, sigW - 41, 5);
-    emptyBox(doc, M, fy + 7.2, 3.4);
+    doc.text(who, x0, y);
+    blank(doc, x0, y + 1.5, sigW, 9.5);
+    doc.text("Le", x0, fy + 3.4);
+    blank(doc, x0 + 4, fy, 24, 5);
+    doc.text("Mention", x0 + 31, fy + 3.4);
+    blank(doc, x0 + 41, fy, sigW - 41, 5);
+    doc.setFontSize(6.2);
+    doc.text(t(`${name} · écrire « Bon pour accord »`), x0, fy + 8.8);
   }
-  doc.setFontSize(6.6);
-  doc.setTextColor(60, 64, 72);
-  doc.text(t("J'ai lu et j'accepte les conditions générales de vente (page 2)"), M + 5, fy + 9.8);
-  if (clientDate) {
-    doc.setFontSize(5.8);
-    doc.setTextColor(...GREY);
-    doc.text(t(`Signé électroniquement par ${quote.client_signed_name ?? clientName} le ${clientDate}.`), M, fy + 13.4);
-  }
-  // Coach
-  if (quote.coach_signature && coachDate) {
-    signatureBox(doc, quote.coach_signature, sigX2, y + 1.5, sigW, 11);
-    filledLine(doc, sigX2, fy, coachDate);
-  } else if (d.coach_prefill) {
-    // Date et mention imprimées, signature à la main
-    blank(doc, sigX2, y + 1.5, sigW, 11);
-    filledLine(doc, sigX2, fy, signDate ?? fmtShort(`${quote.issued_on}T12:00:00`));
-  } else {
-    blank(doc, sigX2, y + 1.5, sigW, 11);
-    doc.setFontSize(6.3);
-    doc.setTextColor(...GREY);
-    doc.text("Le", sigX2, fy + 3.4);
-    if (signDate) printed(doc, sigX2 + 4, fy + 3.4, signDate);
-    else blank(doc, sigX2 + 4, fy, 24, 5);
-    doc.text("Mention", sigX2 + 31, fy + 3.4);
-    blank(doc, sigX2 + 41, fy, sigW - 41, 5);
-  }
-  doc.setFontSize(6.2);
-  doc.setTextColor(...GREY);
-  doc.text(t(COACH.name), sigX2, fy + 9.8);
   footer(doc);
 
   /* ---------------- Page 2 : CGV ---------------- */
@@ -494,20 +403,13 @@ export async function buildQuotePdf(
   doc.setTextColor(...GREY);
   doc.text(t("SIGNATURE DU CLIENT · précédée de « Lu et approuvé »"), M, y);
   doc.text(t("SIGNATURE DU COACH · précédée de « Lu et approuvé »"), sigX2, y);
-  const cgvSide = (x0: number, signedBy: string | null, date: string | null, prefix: string) => {
-    if (signedBy && date) tick(doc, x0, y + 2);
-    else emptyBox(doc, x0, y + 2, 3.4);
+  for (const x0 of [M, sigX2]) {
+    emptyBox(doc, x0, y + 2, 3.4);
     doc.setFontSize(6.6);
     doc.setTextColor(60, 64, 72);
     doc.text("Lu et approuvé", x0 + 5, y + 4.6);
-    if (signedBy && date) {
-      doc.setFont("helvetica", "bold");
-      doc.text(t(`${signedBy} · signé le ${date}`), x0 + 26, y + 4.6);
-      doc.setFont("helvetica", "normal");
-    } else blank(doc, x0 + 26, y + 1.4, sigW - 26, 5);
-  };
-  cgvSide(M, quote.client_signed_name ?? (quote.client_signed_at ? clientName : null), quote.client_signed_at ? fmtShort(quote.client_signed_at) : null, "");
-  cgvSide(sigX2, quote.coach_signed_at ? COACH.name : null, quote.coach_signed_at ? fmtShort(quote.coach_signed_at) : null, "coach_");
+    blank(doc, x0 + 26, y + 1.4, sigW - 26, 5);
+  }
   footer(doc);
 
   // Numéros de page « 1/2 » (total connu maintenant)

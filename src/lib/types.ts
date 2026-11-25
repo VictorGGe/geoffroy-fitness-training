@@ -17,6 +17,9 @@ export interface Client {
   sessions_per_week: number | null;
   constraints: string | null;
   notes: string | null;
+  email?: string | null;
+  phone?: string | null;
+  address?: string | null;
   archived: boolean;
   created_at: string;
   updated_at: string;

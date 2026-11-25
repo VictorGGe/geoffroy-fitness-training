@@ -17,18 +17,18 @@ export interface QuoteCondition {
 
 /** Infos que le coach remplit lui-même dans l'appli (imprimées sur le devis). */
 export interface QuoteDetails {
-  /** « Fait à … » */
-  place?: string;
+  /** Montants exprimés par mois (formules au mois) ; sinon total unique */
+  monthly?: boolean;
+  /** Durée d'engagement en mois (formules au mois) */
+  months?: number;
   /** Début de l'accompagnement (AAAA-MM-JJ) */
   start_date?: string;
   payment_methods?: string[];
   /** Acompte à la signature, en euros */
   deposit?: number;
   notes?: string;
-  /** Imprime la date et « Bon pour accord » dans la partie du coach */
-  coach_prefill?: boolean;
-  /** Date de signature imprimée pour le client et le coach (sinon ligne vide) */
-  sign_date?: string;
+  /** Anciennes options (ignorées) */
+  place?: string;
 }
 
 export const PAYMENT_METHODS = ["Espèces", "Virement bancaire", "Carte bancaire", "Chèque", "Paiement en ligne"];
@@ -51,17 +51,6 @@ export interface Quote {
   status: "brouillon" | "envoye" | "accepte" | "refuse";
   invoice_id: string | null;
   created_at: string;
-  /** Signature en ligne */
-  sign_token?: string;
-  client_signature?: string | null;
-  client_signed_name?: string | null;
-  client_signed_at?: string | null;
-  coach_signature?: string | null;
-  coach_signed_at?: string | null;
-}
-
-export function quoteSignLink(origin: string, token: string): string {
-  return `${origin}/devis/${token}`;
 }
 
 export const QUOTE_STATUS: Record<Quote["status"], { label: string; tone: "neutral" | "blue" | "green" | "red" }> = {
@@ -93,6 +82,12 @@ export function quoteTotal(items: QuoteItem[]): number {
   return Math.round(items.reduce((s, i) => s + lineTotal(i), 0) * 100) / 100;
 }
 
+/** Texte de la condition « Paiement ». */
+export function paymentText(total: number, monthly: boolean, months = 1): string {
+  if (!monthly) return `${eur(total)} réglés à la signature`;
+  return months > 1 ? `${eur(total)} par mois pendant ${months} mois, 1er règlement à la signature` : `${eur(total)} par mois, réglés en début de mois`;
+}
+
 export function addDays(iso: string, days: number): string {
   const d = new Date(`${iso}T12:00:00`);
   d.setDate(d.getDate() + days);
@@ -121,7 +116,7 @@ export function nextQuoteNumber(existing: string[], year: number): string {
 }
 
 /* ------------------------------------------------------------------ */
-/* Formules prêtes à l'emploi                                           */
+/* Formules prêtes à l'emploi — toujours au prix de la séance           */
 /* ------------------------------------------------------------------ */
 
 export interface QuotePreset {
@@ -129,32 +124,45 @@ export interface QuotePreset {
   label: string;
   intro: string;
   items: QuoteItem[];
-  /** Durée de validité des séances / de l'engagement */
+  /** Montant par mois (formule mensuelle) */
+  monthly: boolean;
+  /** Engagement en mois (1 = sans engagement) */
+  months: number;
   validity: string;
   payment: (total: number) => string;
 }
 
-const PROGRAM_LINE: QuoteItem = { label: "Programme d'entraînement personnalisé", sub: "Conçu selon les objectifs du Client", qty: 1, unit_price: 0, included: true };
-const FOLLOW_LINE: QuoteItem = {
-  label: "Programme personnalisé, bilan et suivi",
-  sub: "Bilan initial, programme sur mesure et suivi des progrès sur l'application",
+const PROGRAM_LINE: QuoteItem = {
+  label: "Programme personnalisé et suivi",
+  sub: "Programme sur mesure, bilan et suivi des progrès sur l'application",
   qty: 1,
   unit_price: 0,
   included: true,
 };
 
-/** Pack de N séances à l'unité (comme le devis de départ). */
+/** Nombre de séances par semaine indiqué dans le rythme (« 2 séances / semaine » → 2). */
+function perWeek(rhythm: string): number {
+  return Number(rhythm.match(/(\d+)/)?.[1] ?? 1);
+}
+
+/** Pack de N séances à l'unité. */
 export function sessionPackPreset(n: number, price = SESSION_PRICE): QuotePreset {
   return {
     key: `pack-${n}`,
-    label: `${n} séance${n > 1 ? "s" : ""} à l'unité (${price} € / séance)`,
-    intro: `Formule personnalisée : ${n} séance${n > 1 ? "s" : ""} de Personal Training individuelle${n > 1 ? "s" : ""} au club, avec un programme d'entraînement conçu sur mesure.`,
+    label: `${n} séance${n > 1 ? "s" : ""} à l'unité — ${price} € la séance`,
+    intro: `${n} séance${n > 1 ? "s" : ""} de Personal Training individuelle${n > 1 ? "s" : ""} au club, avec un programme d'entraînement conçu sur mesure.`,
     items: [{ label: "Séance de Personal Training individuelle", sub: "Durée et horaires définis avec le Client", qty: n, unit_price: price }, PROGRAM_LINE],
-    validity: n <= 4 ? "1 mois à compter de la signature du contrat" : `${Math.ceil(n / 4)} mois à compter de la signature du contrat`,
-    payment: (t) => `${eur(t)} réglés à la signature du contrat`,
+    monthly: false,
+    months: 1,
+    validity: n <= 4 ? "1 mois à compter de la signature" : `${Math.ceil(n / 4)} mois à compter de la signature`,
+    payment: (t) => paymentText(t, false),
   };
 }
 
+/**
+ * Formules au mois : la ligne indique le nombre de séances par mois (séances par semaine × 4)
+ * et le prix d'une séance ; le total de la ligne est le prix mensuel de la formule.
+ */
 export const QUOTE_PRESETS: QuotePreset[] = [
   sessionPackPreset(1, 42),
   sessionPackPreset(3),
@@ -163,22 +171,28 @@ export const QUOTE_PRESETS: QuotePreset[] = [
   ...FORMULAS.filter((f) => f.unit === "mois").flatMap((f) =>
     [{ months: 1, discount: 0 }, ...(f.commitments ?? [])].map(({ months, discount }) => {
       const monthly = discount ? discounted(f.price, discount) : f.price;
+      const spw = perWeek(f.rhythm);
+      const perMonth = spw * 4;
+      const unit = monthly / perMonth;
       return {
         key: `${f.key}-${months}`,
-        label: `${f.name} (${f.rhythm}) — ${months === 1 ? "sans engagement" : `${months} mois (−${discount} %)`}`,
-        intro: `Formule ${f.name} : ${f.rhythm.replace("/", "par")} de Personal Training individuel au club${months > 1 ? `, avec un engagement de ${months} mois` : ""}, programme d'entraînement personnalisé et suivi sur l'application.`,
+        label: `${f.name} · ${spw} séance${spw > 1 ? "s" : ""}/sem. · ${months === 1 ? "sans engagement" : `engagement ${months} mois (−${discount} %)`} — ${eur(unit)} la séance`,
+        intro: `Formule ${f.name} : ${spw} séance${spw > 1 ? "s" : ""} de Personal Training individuelle${spw > 1 ? "s" : ""} par semaine au club${
+          months > 1 ? `, avec un engagement de ${months} mois` : ", sans engagement"
+        }.`,
         items: [
           {
-            label: `Formule ${f.name} — ${f.rhythm}`,
-            sub: months === 1 ? "Abonnement mensuel, sans engagement" : `Engagement ${months} mois · tarif remisé de ${discount} %`,
-            qty: months,
-            unit_price: monthly,
+            label: "Séance de Personal Training individuelle",
+            sub: `${spw} séance${spw > 1 ? "s" : ""} par semaine, soit ${perMonth} séances par mois${months > 1 ? ` · tarif engagement ${months} mois (−${discount} %)` : ""}`,
+            qty: perMonth,
+            unit_price: unit,
           },
-          FOLLOW_LINE,
+          PROGRAM_LINE,
         ],
-        validity: months === 1 ? "1 mois à compter de la signature du contrat" : `${months} mois à compter de la signature du contrat`,
-        payment: (t: number) =>
-          months === 1 ? `${eur(t)} réglés à la signature du contrat` : `${eur(monthly)} / mois pendant ${months} mois, 1er règlement à la signature`,
+        monthly: true,
+        months,
+        validity: months === 1 ? "Abonnement mensuel, résiliable chaque mois" : `${months} mois à compter de la signature`,
+        payment: (t: number) => paymentText(t, true, months),
       };
     }),
   ),
@@ -186,9 +200,9 @@ export const QUOTE_PRESETS: QuotePreset[] = [
 
 export function defaultConditions(preset: QuotePreset | null, total: number, validUntil: string): QuoteCondition[] {
   return [
-    { label: "Validité des séances", value: preset?.validity ?? "1 mois à compter de la signature du contrat" },
+    { label: preset?.monthly ? "Durée" : "Validité des séances", value: preset?.validity ?? "1 mois à compter de la signature" },
     { label: "Lieu", value: COACH.place },
-    { label: "Paiement", value: preset ? preset.payment(total) : `${eur(total)} réglés à la signature du contrat` },
+    { label: "Paiement", value: preset ? preset.payment(total) : paymentText(total, false) },
     { label: "Annulation", value: "Toute absence non prévenue au moins 24 h avant est comptée comme réalisée" },
     { label: "Validité du devis", value: `${QUOTE_VALIDITY_DAYS} jours, soit jusqu'au ${fmtDateFr(validUntil)}` },
   ];
