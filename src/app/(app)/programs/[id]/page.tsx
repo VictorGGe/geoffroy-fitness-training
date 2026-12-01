@@ -61,6 +61,7 @@ import { ProgramForm } from "@/components/ProgramForm";
 import { ExercisePicker } from "@/components/ExercisePicker";
 import { VideoThumb } from "@/components/ExerciseVideo";
 import { MachinePhotosButton, PhotoThumb } from "@/components/MachinePhotos";
+import { ProgramVideoButton } from "@/components/ProgramVideo";
 import { ExerciseSheetButton } from "@/components/ExerciseSheet";
 import { KcalChip } from "@/components/KcalChip";
 import { kcalForPlanned, useClientWeight, weightNote } from "@/lib/calories";
@@ -120,6 +121,21 @@ export default function ProgramEditorPage() {
       toast.error(errorMessage(e));
     }
     await reload();
+  }
+
+  /** Vidéo propre à ce programme : enregistrée sans recharger toute la page. */
+  async function saveVideo(exId: string, url: string | null) {
+    const { error: e } = await sb.from("program_exercises").update({ video_url: url }).eq("id", exId);
+    if (e) throw e;
+    setData((d) =>
+      d && {
+        ...d,
+        sessions: d.sessions.map((s) => ({
+          ...s,
+          program_exercises: s.program_exercises?.map((pe) => (pe.id === exId ? { ...pe, video_url: url } : pe)),
+        })),
+      },
+    );
   }
 
   /** Photos de la machine : enregistrées sans recharger toute la page. */
@@ -311,6 +327,7 @@ export default function ProgramEditorPage() {
                 }}
                 onDeleteExercise={(exId) => run(() => sb.from("program_exercises").delete().eq("id", exId), "Exercice retiré.")}
                 onSavePhotos={savePhotos}
+                onSaveVideo={saveVideo}
               />
             ))
           )}
@@ -438,6 +455,7 @@ function SessionCard({
   onSaveExercise,
   onDeleteExercise,
   onSavePhotos,
+  onSaveVideo,
   onApplyScheme,
   kg,
   kcalNote,
@@ -457,6 +475,7 @@ function SessionCard({
   onSaveExercise: (id: string, patch: Partial<ProgramExercise>, quiet?: boolean) => Promise<void>;
   onDeleteExercise: (id: string) => void;
   onSavePhotos: (id: string, urls: string[]) => Promise<void>;
+  onSaveVideo: (id: string, url: string | null) => Promise<void>;
   onApplyScheme: (scheme: Scheme) => Promise<void>;
 }) {
   const [name, setName] = useState(session.name);
@@ -585,6 +604,7 @@ function SessionCard({
                 onSave={(patch, quiet) => onSaveExercise(pe.id, patch, quiet)}
                 onDelete={() => onDeleteExercise(pe.id)}
                 onSavePhotos={(urls) => onSavePhotos(pe.id, urls)}
+                onSaveVideo={(url) => onSaveVideo(pe.id, url)}
               />
             ))}
           </ul>
@@ -755,6 +775,7 @@ function SortableExerciseRow({
   onSave,
   onDelete,
   onSavePhotos,
+  onSaveVideo,
 }: {
   pe: ProgramExercise;
   index: number;
@@ -762,6 +783,7 @@ function SortableExerciseRow({
   onSave: (patch: Partial<ProgramExercise>, quiet?: boolean) => Promise<void>;
   onDelete: () => void;
   onSavePhotos: (urls: string[]) => Promise<void>;
+  onSaveVideo: (url: string | null) => Promise<void>;
 }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: pe.id });
   const [editing, setEditing] = useState(false);
@@ -786,7 +808,7 @@ function SortableExerciseRow({
         >
           <GripVertical className="h-4 w-4" />
         </button>
-        <VideoThumb url={pe.exercises?.video_url} audioUrl={pe.exercises?.audio_url} title={pe.exercises?.name ?? "Exercice"} size="sm" />
+        <VideoThumb url={pe.video_url || pe.exercises?.video_url} audioUrl={pe.video_url ? null : pe.exercises?.audio_url} title={pe.exercises?.name ?? "Exercice"} size="sm" />
         <PhotoThumb urls={pe.image_urls} title={pe.exercises?.name ?? "Exercice"} size="sm" />
         <button type="button" className="min-w-0 flex-1 text-left" onClick={() => setEditing((v) => !v)}>
           <div className="flex items-start gap-2">
@@ -828,8 +850,9 @@ function SortableExerciseRow({
           </Button>
         </div>
       </div>
-      <div className="-mt-1 pb-2 pl-11 pr-2 sm:pl-12">
+      <div className="-mt-1 flex flex-wrap gap-2 pb-2 pl-11 pr-2 sm:pl-12">
         <MachinePhotosButton variant="chip" programExerciseId={pe.id} urls={pe.image_urls} title={pe.exercises?.name ?? "Exercice"} onChange={onSavePhotos} />
+        <ProgramVideoButton url={pe.video_url} title={pe.exercises?.name ?? "Exercice"} onChange={onSaveVideo} />
       </div>
       {isStrength && !editing && <QuickParams pe={pe} onSave={(patch) => onSave(patch, true)} />}
       {editing && (

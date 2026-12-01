@@ -339,8 +339,8 @@ export function WorkoutEditor({
         key: uid(),
         exercise_id: pe.exercise_id,
         exercise_name: pe.exercises?.name ?? "Exercice",
-        video_url: pe.exercises?.video_url ?? null,
-        audio_url: pe.exercises?.audio_url ?? null,
+        video_url: pe.video_url || pe.exercises?.video_url || null,
+        audio_url: pe.video_url ? null : pe.exercises?.audio_url ?? null,
         photos: pe.image_urls ?? null,
         cardio: isCardioExercise(pe.exercises) || pe.duration_seconds != null || num(pe.distance_km) !== null || pe.hr_min != null,
         planned: {

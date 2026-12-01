@@ -370,7 +370,8 @@ export async function exportProgramPdf(program: Program, sessions: ProgramSessio
       ]
         .filter(Boolean)
         .join("\n");
-      const video = ex?.video_url && /^https?:\/\//i.test(ex.video_url) ? ex.video_url : null;
+      const vsrc = pe.video_url || ex?.video_url;
+      const video = vsrc && /^https?:\/\//i.test(vsrc) ? vsrc : null;
       const padLeft = mobile ? 2 : 10;
       if (notes) {
         body.push([

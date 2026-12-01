@@ -93,6 +93,8 @@ export interface ProgramExercise {
   incline_pct?: number | null;
   /** Photos de la machine (prises par le coach) */
   image_urls?: string[] | null;
+  /** Vidéo propre à ce programme (remplace celle de l'exercice) */
+  video_url?: string | null;
   exercises?: (Pick<Exercise, "id" | "name" | "muscle_group" | "equipment"> &
     Partial<Pick<Exercise, "description" | "execution_cues" | "common_mistakes" | "variations" | "video_url" | "audio_url" | "movement_type">>) | null;
 }
