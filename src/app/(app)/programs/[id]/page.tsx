@@ -820,7 +820,6 @@ function SortableExerciseRow({
         </button>
         <div className="flex">
           <ExerciseSheetButton exerciseId={pe.exercise_id} name={pe.exercises?.name ?? "Exercice"} />
-          <MachinePhotosButton programExerciseId={pe.id} urls={pe.image_urls} title={pe.exercises?.name ?? "Exercice"} onChange={onSavePhotos} />
           <Button size="icon" variant="ghost" onClick={() => setEditing((v) => !v)} aria-label="Modifier les paramètres">
             <Pencil className="h-4 w-4" />
           </Button>
@@ -828,6 +827,9 @@ function SortableExerciseRow({
             <Trash2 className="h-4 w-4" />
           </Button>
         </div>
+      </div>
+      <div className="-mt-1 pb-2 pl-11 pr-2 sm:pl-12">
+        <MachinePhotosButton variant="chip" programExerciseId={pe.id} urls={pe.image_urls} title={pe.exercises?.name ?? "Exercice"} onChange={onSavePhotos} />
       </div>
       {isStrength && !editing && <QuickParams pe={pe} onSave={(patch) => onSave(patch, true)} />}
       {editing && (

@@ -122,16 +122,38 @@ export function MachinePhotosButton({
   urls,
   title,
   onChange,
+  variant = "icon",
 }: {
   programExerciseId: string;
   urls: string[] | null | undefined;
   title: string;
   onChange: (urls: string[]) => Promise<void>;
+  /** « chip » : bouton bien visible avec texte, sous l'exercice */
+  variant?: "icon" | "chip";
 }) {
   const isClient = useMode() === "client";
   const [open, setOpen] = useState(false);
   if (isClient) return null;
   const count = (urls ?? []).length;
+  const modal = open && <MachinePhotosModal programExerciseId={programExerciseId} initial={urls ?? []} title={title} onChange={onChange} onClose={() => setOpen(false)} />;
+  if (variant === "chip") {
+    return (
+      <>
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className={cn(
+            "inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition",
+            count > 0 ? "border-royal-500/50 bg-royal-600/15 text-royal-200 hover:bg-royal-600/25" : "border-dashed border-ink-600 text-ink-300 hover:border-royal-500 hover:text-white",
+          )}
+        >
+          <Camera className="h-3.5 w-3.5" />
+          {count > 0 ? `${count} photo${count > 1 ? "s" : ""} · ajouter / gérer` : "Ajouter une photo"}
+        </button>
+        {modal}
+      </>
+    );
+  }
   return (
     <>
       <Button
@@ -139,7 +161,7 @@ export function MachinePhotosButton({
         variant="ghost"
         onClick={() => setOpen(true)}
         aria-label="Photos de la machine"
-        title="Photos de la machine"
+        title="Photos de l'exercice"
         className={cn("relative", count > 0 && "text-royal-300")}
       >
         <Camera className="h-4 w-4" />
@@ -232,7 +254,7 @@ function MachinePhotosModal({
     <Modal
       open
       onClose={() => !busy && onClose()}
-      title="Photos de la machine"
+      title="Photos de l'exercice"
       footer={
         <Button onClick={onClose} disabled={busy}>
           {busy ? "Envoi en cours…" : "Terminé"}
@@ -242,7 +264,7 @@ function MachinePhotosModal({
       <input ref={cameraRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={onFiles} />
       <input ref={galleryRef} type="file" accept="image/*" multiple className="hidden" onChange={onFiles} />
       <p className="mb-4 text-sm text-ink-400">
-        <span className="font-medium text-ink-100">{title}</span> — ton client verra ces photos à côté de l&apos;exercice pour repérer la machine.
+        <span className="font-medium text-ink-100">{title}</span> — ton client verra ces photos à côté de l&apos;exercice (machine, réglage, position…).
       </p>
 
       {urls.length + pending.length > 0 ? (
