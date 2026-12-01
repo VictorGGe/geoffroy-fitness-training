@@ -157,7 +157,7 @@ function pickExercise(e: ProgramExercise) {
   for (const k of EXERCISE_FIELDS) out[k] = e[k];
   // Colonnes ajoutées plus tard : copiées seulement si renseignées (fonctionne même avant le SQL)
   if (e.incline_pct != null) out.incline_pct = e.incline_pct;
-  if (e.image_urls?.length) out.image_urls = e.image_urls;
+  // Les photos restent propres à chaque programme : elles ne sont pas recopiées
   return out;
 }
 

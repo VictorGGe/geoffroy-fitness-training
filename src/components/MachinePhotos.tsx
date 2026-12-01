@@ -264,7 +264,7 @@ function MachinePhotosModal({
       <input ref={cameraRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={onFiles} />
       <input ref={galleryRef} type="file" accept="image/*" multiple className="hidden" onChange={onFiles} />
       <p className="mb-4 text-sm text-ink-400">
-        <span className="font-medium text-ink-100">{title}</span> — ton client verra ces photos à côté de l&apos;exercice (machine, réglage, position…).
+        <span className="font-medium text-ink-100">{title}</span> — ton client verra ces photos à côté de l&apos;exercice (machine, réglage, position…). <span className="font-medium text-ink-200">Uniquement dans ce programme</span> : les autres programmes ne sont pas touchés.
       </p>
 
       {urls.length + pending.length > 0 ? (
