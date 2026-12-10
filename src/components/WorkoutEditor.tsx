@@ -60,6 +60,7 @@ interface Planned {
   sets: number | null;
   reps: string | null;
   load_kg: number | null;
+  load2_kg?: number | null;
   rpe: number | null;
   rir: number | null;
   rest_seconds: number | null;
@@ -347,6 +348,7 @@ export function WorkoutEditor({
           sets: pe.sets,
           reps: pe.reps,
           load_kg: num(pe.load_kg),
+          load2_kg: num(pe.load2_kg),
           rpe: num(pe.rpe),
           rir: pe.rir,
           rest_seconds: pe.rest_seconds,
@@ -740,7 +742,13 @@ export function WorkoutEditor({
                       {cardioSummary(b.planned).map((c) => (
                         <span key={c}>{c}</span>
                       ))}
-                      {b.planned.load_kg != null && <span>{fmtNum(b.planned.load_kg, 2)} kg</span>}
+                      {(b.planned.load_kg != null || b.planned.load2_kg != null) && (
+                        <span>
+                          {b.planned.load2_kg != null
+                            ? `${b.planned.load_kg != null ? `${fmtNum(b.planned.load_kg, 2)} kg` : "—"} / ${fmtNum(b.planned.load2_kg, 2)} kg`
+                            : `${fmtNum(b.planned.load_kg, 2)} kg`}
+                        </span>
+                      )}
                       {b.planned.rpe != null && <span>RPE {fmtNum(b.planned.rpe)}</span>}
                       {b.planned.rir != null && <span>RIR {b.planned.rir}</span>}
                       {b.planned.rest_seconds != null && <span>Repos {fmtRest(b.planned.rest_seconds)}</span>}

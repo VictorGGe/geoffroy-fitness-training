@@ -78,6 +78,8 @@ export interface ProgramExercise {
   sets: number | null;
   reps: string | null;
   load_kg: number | null;
+  /** 2e charge (quand le coach entraîne deux personnes en même temps) */
+  load2_kg?: number | null;
   rpe: number | null;
   rir: number | null;
   rest_seconds: number | null;

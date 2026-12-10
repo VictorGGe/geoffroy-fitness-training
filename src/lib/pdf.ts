@@ -306,7 +306,8 @@ export async function exportProgramPdf(program: Program, sessions: ProgramSessio
     exs.forEach((pe, i) => {
       const name = t(pe.exercises?.name ?? "Exercice");
       const type = pe.set_type && pe.set_type !== "travail" ? ` (${t(SET_TYPE_LABELS[pe.set_type])})` : "";
-      const load = num(pe.load_kg) !== null ? t(`${fmtNum(pe.load_kg, 2)} kg`) : "-";
+      const l1 = num(pe.load_kg), l2 = num(pe.load2_kg);
+      const load = l1 === null && l2 === null ? "-" : t(l2 === null ? `${fmtNum(l1, 2)} kg` : `${l1 === null ? "-" : fmtNum(l1, 2)} / ${fmtNum(l2, 2)} kg`);
       const rpe = num(pe.rpe) !== null ? t(fmtNum(pe.rpe)) : "-";
       const rir = pe.rir != null ? String(pe.rir) : "-";
       const rest = pe.rest_seconds != null ? t(fmtRest(pe.rest_seconds)) : "-";

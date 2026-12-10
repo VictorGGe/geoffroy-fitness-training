@@ -676,12 +676,21 @@ function paramsSummary(pe: ProgramExercise) {
   }
   if (pe.reps) parts.push(`${pe.sets ?? "?"} × ${pe.reps}`);
   else if (pe.sets && !cardio.length) parts.push(`${pe.sets} série(s)`);
-  if (num(pe.load_kg) !== null) parts.push(`${fmtNum(pe.load_kg, 2)} kg`);
+  const loads = loadText(pe.load_kg, pe.load2_kg);
+  if (loads) parts.push(loads);
   if (num(pe.rpe) !== null) parts.push(`RPE ${fmtNum(pe.rpe)}`);
   if (pe.rir !== null && pe.rir !== undefined) parts.push(`RIR ${pe.rir}`);
   if (pe.rest_seconds != null) parts.push(`Repos ${fmtRest(pe.rest_seconds)}`);
   if (pe.tempo) parts.push(`Tempo ${pe.tempo}`);
   return parts;
+}
+
+/** « 60 kg » ou, avec une 2e personne, « 60 kg / 40 kg ». */
+function loadText(a: number | null | undefined, b: number | null | undefined) {
+  const x = num(a), y = num(b);
+  if (x === null && y === null) return null;
+  if (y === null) return `${fmtNum(x, 2)} kg`;
+  return `${x === null ? "—" : `${fmtNum(x, 2)} kg`} / ${fmtNum(y, 2)} kg`;
 }
 
 /** Réglages secondaires affichés sous le nom (les 4 principaux sont modifiables directement). */
@@ -707,12 +716,14 @@ function QuickParams({ pe, onSave }: { pe: ProgramExercise; onSave: (patch: Part
     sets: pe.sets?.toString() ?? "",
     reps: pe.reps ?? "",
     load: num(pe.load_kg)?.toString().replace(".", ",") ?? "",
+    load2: num(pe.load2_kg)?.toString().replace(".", ",") ?? "",
     rest: restInput(pe.rest_seconds),
   });
   const [err, setErr] = useState<string | null>(null);
   useEffect(() => setF((x) => ({ ...x, sets: pe.sets?.toString() ?? "" })), [pe.sets]);
   useEffect(() => setF((x) => ({ ...x, reps: pe.reps ?? "" })), [pe.reps]);
   useEffect(() => setF((x) => ({ ...x, load: num(pe.load_kg)?.toString().replace(".", ",") ?? "" })), [pe.load_kg]);
+  useEffect(() => setF((x) => ({ ...x, load2: num(pe.load2_kg)?.toString().replace(".", ",") ?? "" })), [pe.load2_kg]);
   useEffect(() => setF((x) => ({ ...x, rest: restInput(pe.rest_seconds) })), [pe.rest_seconds]);
 
   async function commit(k: keyof typeof f) {
@@ -729,6 +740,10 @@ function QuickParams({ pe, onSave }: { pe: ProgramExercise; onSave: (patch: Part
       const n = v ? parseNum(v) : null;
       if (v && (n === null || n < 0 || n > 1000)) return setErr("Charge invalide.");
       if (n !== num(pe.load_kg)) patch = { load_kg: n };
+    } else if (k === "load2") {
+      const n = v ? parseNum(v) : null;
+      if (v && (n === null || n < 0 || n > 1000)) return setErr("2e charge invalide.");
+      if (n !== num(pe.load2_kg)) patch = { load2_kg: n };
     } else {
       const n = v ? parseRest(v) : null;
       if (v && (n === null || n > 3600)) return setErr("Repos : ex. 90, 1:30 ou 2 min.");
@@ -741,11 +756,12 @@ function QuickParams({ pe, onSave }: { pe: ProgramExercise; onSave: (patch: Part
     { k: "sets", label: "Séries", ph: "4", mode: "numeric" },
     { k: "reps", label: "Répét.", ph: "8-10", mode: "text" },
     { k: "load", label: "Charge kg", ph: "—", mode: "decimal" },
+    { k: "load2", label: "2e charge", ph: "—", mode: "decimal" },
     { k: "rest", label: "Repos", ph: "1:30", mode: "text" },
   ];
   return (
     <div className="px-3 pb-3 sm:pl-[3.25rem] sm:pr-4">
-      <div className="grid max-w-md grid-cols-4 gap-2">
+      <div className="grid max-w-lg grid-cols-5 gap-2">
         {cells.map((c) => (
           <label key={c.k} className="min-w-0">
             <span className="mb-0.5 block truncate text-[10.5px] font-medium uppercase tracking-wider text-ink-500">{c.label}</span>
@@ -908,6 +924,7 @@ function ParamsEditor({
     sets: pe.sets?.toString() ?? "",
     reps: pe.reps ?? "",
     load_kg: num(pe.load_kg)?.toString().replace(".", ",") ?? "",
+    load2_kg: num(pe.load2_kg)?.toString().replace(".", ",") ?? "",
     rpe: num(pe.rpe)?.toString().replace(".", ",") ?? "",
     rir: pe.rir?.toString() ?? "",
     rest: restInput(pe.rest_seconds),
@@ -942,6 +959,8 @@ function ParamsEditor({
     const rest = f.rest.trim() ? parseRest(f.rest) : null;
     if (f.sets && (sets === null || !Number.isInteger(sets) || sets < 0 || sets > 50)) return setErr("Séries : nombre entier entre 0 et 50.");
     if (f.load_kg && (load === null || load < 0 || load > 1000)) return setErr("Charge invalide.");
+    const load2 = parseNum(f.load2_kg);
+    if (f.load2_kg && (load2 === null || load2 < 0 || load2 > 1000)) return setErr("2e charge invalide.");
     if (f.rpe && (rpe === null || rpe < 1 || rpe > 10)) return setErr("RPE : entre 1 et 10.");
     if (f.rir && (rir === null || !Number.isInteger(rir) || rir < 0 || rir > 10)) return setErr("RIR : entier entre 0 et 10.");
     if (f.rest.trim() && (rest === null || rest > 3600)) return setErr("Repos : ex. 90, 90 s, 2 min ou 2:30.");
@@ -959,6 +978,7 @@ function ParamsEditor({
         sets,
         reps: emptyToNull(f.reps),
         load_kg: load,
+        load2_kg: load2,
         rpe,
         rir,
         rest_seconds: rest,
@@ -1042,7 +1062,7 @@ function ParamsEditor({
             }}
           />
         </div>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
           <Field label="Séries">
             <Input inputMode="numeric" value={f.sets} onChange={set("sets")} placeholder="4" />
           </Field>
@@ -1051,6 +1071,9 @@ function ParamsEditor({
           </Field>
           <Field label="Charge (kg)">
             <Input inputMode="decimal" value={f.load_kg} onChange={set("load_kg")} placeholder="80" />
+          </Field>
+          <Field label="2e charge (kg)" hint="2e personne">
+            <Input inputMode="decimal" value={f.load2_kg} onChange={set("load2_kg")} placeholder="—" />
           </Field>
           <Field label="Repos">
             <Input value={f.rest} onChange={set("rest")} placeholder="1:30" />

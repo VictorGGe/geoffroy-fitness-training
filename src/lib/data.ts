@@ -138,6 +138,7 @@ const EXERCISE_FIELDS = [
   "sets",
   "reps",
   "load_kg",
+  "load2_kg",
   "rpe",
   "rir",
   "rest_seconds",
