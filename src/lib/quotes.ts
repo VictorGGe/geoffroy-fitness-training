@@ -53,6 +53,9 @@ export interface Quote {
   created_at: string;
 }
 
+/** Adresse à laquelle les devis sont envoyés par défaut (club Basic-Fit). */
+export const QUOTE_MAIL_TO = "bf4535@basic-fit.fr";
+
 export const QUOTE_STATUS: Record<Quote["status"], { label: string; tone: "neutral" | "blue" | "green" | "red" }> = {
   brouillon: { label: "Brouillon", tone: "neutral" },
   envoye: { label: "Envoyé", tone: "blue" },

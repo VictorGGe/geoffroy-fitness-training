@@ -180,7 +180,13 @@ export function coachEmail(): string {
 }
 
 /** Envoie un email ; ne lève jamais d'erreur (renvoie false en cas d'échec). */
-export async function sendMail(to: string, subject: string, html: string, text: string): Promise<boolean> {
+export async function sendMail(
+  to: string,
+  subject: string,
+  html: string,
+  text: string,
+  extra?: { attachments?: { filename: string; content: Buffer; contentType?: string }[]; replyTo?: string },
+): Promise<boolean> {
   if (!mailConfigured() || !to) return false;
   const c = mailConfig();
   try {
@@ -194,6 +200,8 @@ export async function sendMail(to: string, subject: string, html: string, text: 
       subject,
       html,
       text,
+      ...(extra?.attachments ? { attachments: extra.attachments } : {}),
+      ...(extra?.replyTo ? { replyTo: extra.replyTo } : {}),
     });
     if (process.env.MAIL_TRANSPORT === "json") console.log(`[mail] to=${to} subject=${subject} link=${(text.match(/https?:\S+/) || [""])[0]}`, info.messageId);
     return true;

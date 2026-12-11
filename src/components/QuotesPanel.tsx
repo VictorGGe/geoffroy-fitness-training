@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Copy, FileDown, FileText, Pencil, Plus, Printer, Receipt, Trash2, X } from "lucide-react";
+import { Copy, FileDown, FileText, Mail, Pencil, Plus, Printer, Receipt, Send, Trash2, X } from "lucide-react";
 import { Badge, Button, Card, ConfirmDialog, EmptyState, ErrorBlock, Field, Input, LoadingBlock, Modal, Select, Textarea } from "./ui";
 import { useToast } from "./toast";
 import { cn } from "@/lib/cn";
@@ -15,6 +15,7 @@ import {
   fmtDateFr,
   lineTotal,
   nextQuoteNumber,
+  QUOTE_MAIL_TO,
   QUOTE_PRESETS,
   QUOTE_STATUS,
   QUOTE_VALIDITY_DAYS,
@@ -50,6 +51,7 @@ export function QuotesPanel({ client: clientProp }: { client: Client }) {
   const [editing, setEditing] = useState<Quote | "new" | { copy: Quote } | null>(null);
   const [toDelete, setToDelete] = useState<Quote | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [mailing, setMailing] = useState<Quote | null>(null);
 
   async function pdf(q: Quote) {
     setBusy(`pdf-${q.id}`);
@@ -164,6 +166,9 @@ export function QuotesPanel({ client: clientProp }: { client: Client }) {
                   <Button size="sm" variant="secondary" loading={busy === `pdf-${q.id}`} onClick={() => pdf(q)} title="PDF prêt à imprimer">
                     <Printer className="h-4 w-4" /> PDF
                   </Button>
+                  <Button size="sm" variant="secondary" onClick={() => setMailing(q)} title="Envoyer le devis par email">
+                    <Mail className="h-4 w-4" /> Envoyer
+                  </Button>
                   {q.status === "accepte" && !q.invoice_id && (
                     <Button size="sm" variant="ghost" loading={busy === `inv-${q.id}`} onClick={() => toInvoice(q)} title="Créer la facture dans Finances">
                       <Receipt className="h-4 w-4" /> Facturer
@@ -194,14 +199,27 @@ export function QuotesPanel({ client: clientProp }: { client: Client }) {
           lastQuote={data.quotes[0] ?? null}
           accountEmail={data.accountEmail}
           onClose={() => setEditing(null)}
-          onSaved={async (q, andPdf, saved) => {
+          onSaved={async (q, then, saved) => {
             setEditing(null);
             setContact(saved);
             reload();
-            if (andPdf) await pdf(q);
+            if (then === "pdf") await pdf(q);
+            if (then === "mail") setMailing(q);
           }}
         />
       )}
+      {mailing && (
+        <SendQuoteModal
+          quote={mailing}
+          client={client}
+          onClose={() => setMailing(null)}
+          onSent={() => {
+            setMailing(null);
+            reload();
+          }}
+        />
+      )}
+
       <ConfirmDialog
         open={!!toDelete}
         title="Supprimer ce devis ?"
@@ -273,7 +291,7 @@ function QuoteModal({
   lastQuote: Quote | null;
   accountEmail: string | null;
   onClose: () => void;
-  onSaved: (q: Quote, andPdf: boolean, contact: Contact) => void;
+  onSaved: (q: Quote, then: "pdf" | "mail" | null, contact: Contact) => void;
 }) {
   const today = todayISO();
   const editingExisting = !!initial && !isCopy;
@@ -300,7 +318,7 @@ function QuoteModal({
   }));
   const setD = (patch: Partial<QuoteDetails>) => setDetails((d) => ({ ...d, ...patch }));
   const [err, setErr] = useState<string | null>(null);
-  const [saving, setSaving] = useState<"save" | "pdf" | null>(null);
+  const [saving, setSaving] = useState<"save" | "pdf" | "mail" | null>(null);
 
   const total = useMemo(() => quoteTotal(items), [items]);
   const presetObj = QUOTE_PRESETS.find((p) => p.key === preset) ?? null;
@@ -347,13 +365,13 @@ function QuoteModal({
 
   const setItem = (idx: number, patch: Partial<QuoteItem>) => setItems((xs) => xs.map((x, i) => (i === idx ? { ...x, ...patch } : x)));
 
-  async function save(andPdf: boolean) {
+  async function save(then: "pdf" | "mail" | null) {
     const clean = items.filter((i) => i.label.trim());
     if (!number.trim()) return setErr("Indique un numéro de devis.");
     if (!clean.length) return setErr("Ajoute au moins une ligne (ou choisis une formule).");
     if (clean.some((i) => i.qty <= 0 || (!i.included && i.unit_price < 0))) return setErr("Vérifie les nombres de séances et les prix.");
     setErr(null);
-    setSaving(andPdf ? "pdf" : "save");
+    setSaving(then ?? "save");
     const saved: Contact = { email: email.trim() || null, phone: phone.trim() || null, address: address.trim() || null };
     const m = Math.max(1, Math.round(months) || 1);
     const row = {
@@ -387,7 +405,7 @@ function QuoteModal({
     if (res.error) {
       return setErr(/duplicate key|unique/i.test(res.error.message) ? `Le numéro ${row.number} existe déjà : choisis-en un autre.` : errorMessage(res.error));
     }
-    onSaved(res.data as Quote, andPdf, saved);
+    onSaved(res.data as Quote, then, saved);
   }
 
   return (
@@ -399,8 +417,11 @@ function QuoteModal({
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>Annuler</Button>
-          <Button variant="secondary" loading={saving === "save"} disabled={!!saving} onClick={() => save(false)}>Enregistrer</Button>
-          <Button loading={saving === "pdf"} disabled={!!saving} onClick={() => save(true)}>
+          <Button variant="secondary" loading={saving === "save"} disabled={!!saving} onClick={() => save(null)}>Enregistrer</Button>
+          <Button variant="secondary" loading={saving === "mail"} disabled={!!saving} onClick={() => save("mail")}>
+            <Mail className="h-4 w-4" /> Enregistrer et envoyer
+          </Button>
+          <Button loading={saving === "pdf"} disabled={!!saving} onClick={() => save("pdf")}>
             <FileDown className="h-4 w-4" /> Enregistrer et télécharger le PDF
           </Button>
         </>
@@ -638,6 +659,76 @@ function QuoteModal({
           </div>
         </details>
 
+        {err && <p className="rounded-lg bg-red-500/10 p-3 text-sm text-red-300">{err}</p>}
+      </div>
+    </Modal>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Envoi du devis par email (PDF en pièce jointe)                       */
+/* ------------------------------------------------------------------ */
+
+function SendQuoteModal({ quote, client, onClose, onSent }: { quote: Quote; client: Client; onClose: () => void; onSent: () => void }) {
+  const toast = useToast();
+  const [to, setTo] = useState(QUOTE_MAIL_TO);
+  const who = `${client.first_name} ${client.last_name}`;
+  const [message, setMessage] = useState(
+    `Bonjour,\n\nVeuillez trouver ci-joint le devis ${quote.number} établi pour ${who}.\n\nBien cordialement,\nVictor Geoffroy — Victor Training`,
+  );
+  const [sending, setSending] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  async function send() {
+    const dest = to.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(dest)) return setErr("Adresse email invalide.");
+    setErr(null);
+    setSending(true);
+    try {
+      const { buildQuotePdf } = await import("@/lib/quotePdf");
+      const { bytes, fileName } = await buildQuotePdf(quote, client);
+      let bin = "";
+      for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+      const res = await fetch("/api/quote/send", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ quoteId: quote.id, to: dest, message: message.trim(), pdf: btoa(bin), fileName }),
+      });
+      const j = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) throw new Error(j.error || "L'email n'a pas pu partir.");
+      toast.success(`Devis ${quote.number} envoyé à ${dest}.`);
+      onSent();
+    } catch (e) {
+      setErr(errorMessage(e));
+    } finally {
+      setSending(false);
+    }
+  }
+
+  return (
+    <Modal
+      open
+      onClose={() => !sending && onClose()}
+      title={`Envoyer le devis ${quote.number}`}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose} disabled={sending}>Annuler</Button>
+          <Button loading={sending} onClick={send}>
+            <Send className="h-4 w-4" /> Envoyer
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        <Field label="Envoyer à" hint="Adresse du club par défaut, modifiable.">
+          <Input type="email" value={to} onChange={(e) => setTo(e.target.value)} maxLength={160} />
+        </Field>
+        <Field label="Message">
+          <Textarea value={message} onChange={(e) => setMessage(e.target.value)} rows={6} maxLength={2000} />
+        </Field>
+        <p className="flex items-center gap-2 text-sm text-ink-400">
+          <FileText className="h-4 w-4 text-royal-400" /> Le PDF du devis est joint automatiquement.
+        </p>
         {err && <p className="rounded-lg bg-red-500/10 p-3 text-sm text-red-300">{err}</p>}
       </div>
     </Modal>
